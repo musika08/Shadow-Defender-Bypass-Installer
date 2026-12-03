@@ -46,6 +46,33 @@ DOWNLOAD_URLS = [
 
 PORTABLE_7Z_URL = "https://www.7-zip.org/a/7zr.exe"
 
+SIGNATURE_TIMEOUT = 60
+
+
+def verify_signature(path):
+    """(ok, signer, status) from Windows' Authenticode check of `path`.
+
+    shadowdefender.com's HTTPS certificate doesn't match the site, so the setup is fetched over plain HTTP (or HTTPS
+    without certificate checks). Nothing protects the download in transit, so the file only runs when Windows says its
+    digital signature is valid: a file changed on the way, or a stand-in, fails here.
+    """
+    ps = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0",
+                      "powershell.exe")
+    script = ("$s = Get-AuthenticodeSignature -LiteralPath $env:SD_SIG_PATH; "
+              "[string]$s.Status; if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { '' }")
+    env = dict(os.environ, SD_SIG_PATH=path)            # passed by environment: no quoting of the path
+    try:
+        out = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
+                             text=True, timeout=SIGNATURE_TIMEOUT, env=env,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, "", f"check failed ({e})"
+    lines = out.stdout.splitlines() + ["", ""]
+    status, subject = lines[0].strip(), lines[1].strip()
+    signer = next((p.strip()[3:] for p in subject.split(",") if p.strip().startswith("CN=")), subject)
+    return out.returncode == 0 and status == "Valid", signer, status or "unknown"
+
+
 TARGET_INSTALL_PATH = r"C:\Program Files\Shadow Defender\ShadowDefender.exe"
 TARGET_INSTALL_PATH_X86 = r"C:\Program Files (x86)\Shadow Defender\ShadowDefender.exe"
 
@@ -187,6 +214,16 @@ class Worker(QThread):
                 except: continue
         
         if not download_success: raise Exception("Download failed. No internet or cached 'Setup.exe'.")
+
+        # 2b. Only a validly signed setup is run (the download itself can't be trusted; see verify_signature)
+        self.status_update.emit("Checking Signature...", "#00ffff")
+        ok, signer, sig_status = verify_signature(setup_path)
+        if not ok:
+            raise Exception("The Shadow Defender setup failed Windows' digital signature check "
+                            f"(status: {sig_status}), so it was not run. It may have been changed during the "
+                            "download. Try again on a trusted network, or download Setup.exe from "
+                            "shadowdefender.com yourself and put it next to this tool.")
+        self.status_update.emit(f"Signed by {signer}", "#00ff7f")
 
         # 3. Extraction (Bypass Logic)
         self.status_update.emit("Extracting Core...", "#00ffff")
@@ -515,8 +552,9 @@ class MainWindow(QMainWindow):
              sys.exit(0)
         else:
             if success:
-                self.register_program()
-                QMessageBox.information(self, "Success", "Shadow Defender Installed & Registered.\n\nThis tool will now self-destruct.")
+                QMessageBox.information(self, "Success", "Shadow Defender Installed.\n\nIt starts as a trial: "
+                                        "register it with your own license key in Shadow Defender.\n\n"
+                                        "This tool will now self-destruct.")
                 self.self_destruct()
                 sys.exit(0)
             else: 

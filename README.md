@@ -30,7 +30,11 @@ This tool automates the entire process. It acts as a "wrapper" that detects syst
 
 - Dependency-Free: You don't need to install WinRAR or 7-Zip. The tool includes a "Self-Healing" engine that automatically fetches a portable extraction tool if your system is missing one.
 
+- Signature Check: shadowdefender.com's HTTPS certificate is broken, so the setup is downloaded without transport security. Before anything runs, the tool checks the setup's digital signature with Windows and refuses to run a file that isn't validly signed.
+
 - Deep Extraction: It handles the complex unpacking of the installer (removing compatibility wrappers) to ensure the clean driver setup is run.
+
+- License: Shadow Defender is installed as the official trial. Register it in Shadow Defender with your own license key.
 
 - Clean Up: Once the installation is finished, the tool deletes itself to keep your Downloads/Temp folder clean.
 
