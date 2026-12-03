@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 # --- VERSION CONTROL ---
-APP_VERSION = "1.00"
+APP_VERSION = "1.10"
 # -----------------------
 
 # --- IMPORTS ---
